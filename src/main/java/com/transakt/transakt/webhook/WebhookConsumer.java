@@ -1,5 +1,6 @@
 package com.transakt.transakt.webhook;
 
+import java.time.Instant;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.transakt.transakt.merchant.Merchant;
@@ -72,10 +73,15 @@ public class WebhookConsumer {
             return;
         }
 
-        restClient.post()
+        RestClient.RequestBodySpec request = restClient.post()
                 .uri(url)
-                .header("Content-Type", "application/json")
-                .body(payload)
+                .header("Content-Type", "application/json");
+        // Lets the merchant tell a real event from one somebody else POSTed to the same URL.
+        if (merchant.get().getApiKeyHash() != null) {
+            request = request.header(WebhookSignature.HEADER,
+                    WebhookSignature.header(payload, merchant.get().getApiKeyHash(), Instant.now().getEpochSecond()));
+        }
+        request.body(payload)
                 .retrieve()
                 .toBodilessEntity();
 

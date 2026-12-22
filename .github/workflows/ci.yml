@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [ main ]
 
+# The job only reads the code, so that is all its token may do.
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest

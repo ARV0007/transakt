@@ -44,7 +44,7 @@ The language client and server speak. A request is plain text with four parts:
 ```
 POST /api/v1/payments HTTP/1.1          ← method + path
 Host: transakt.onrender.com             ← headers
-X-API-Key: tk_49c5461634a5477db4d1
+X-API-Key: tk_49c54...(example)
 Content-Type: application/json
 
 {"amountPaise": 50000, "currency": "INR"}   ← body
@@ -2032,7 +2032,7 @@ server:
   port: ${PORT:8080}
 
 jwt:
-  secret: ${JWT_SECRET:transakt-dev-secret-key-change-me-min-32-chars}
+  secret: ${JWT_SECRET:}
   expiration-ms: 3600000
 
 ratelimit:

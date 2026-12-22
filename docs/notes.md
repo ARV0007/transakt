@@ -1100,7 +1100,7 @@ merchant, per request. At a thousand merchants that's a dead API.
 The fix is to make the key structured, so part of it is safe to store in the clear:
 
 ```
-tk_8e4a5219dc634cceb30fa146289d95ef
+tk_8e4a5...(example)
 └prefix┘└──────── secret ─────────┘
 ```
 

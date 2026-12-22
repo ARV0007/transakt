@@ -8,7 +8,7 @@ spring:
   jpa:
     hibernate:
       ddl-auto: validate
-    show-sql: true
+    show-sql: ${SHOW_SQL:false}
     open-in-view: false
     properties:
       hibernate:
@@ -44,7 +44,9 @@ server:
   port: ${PORT:8080}
 
 jwt:
-  secret: ${JWT_SECRET:transakt-dev-secret-key-change-me-min-32-chars}
+  # Blank = a random key for this run (fine locally; logins end when the app restarts).
+  # Set it on any deployment: openssl rand -base64 48
+  secret: ${JWT_SECRET:}
   expiration-ms: 3600000
 
 apikey-cache:
@@ -63,6 +65,11 @@ ratelimit:
   # the API ceiling: five guesses a minute is generous for a human typing a password
   # and useless for a script.
   login-attempts-per-minute: ${LOGIN_RATE_LIMIT_PER_MINUTE:5}
+  # New accounts per client address. Signup is open and each one costs a BCrypt hash.
+  signups-per-minute: ${SIGNUP_RATE_LIMIT_PER_MINUTE:10}
+  # Believe the CF-Connecting-IP header? Only where Cloudflare is really in front, or
+  # anyone can invent a new address per request. Render sets RENDER=true by itself.
+  trust-cloudflare-ip: ${TRUST_CLOUDFLARE_IP:${RENDER:false}}
 
 outbox:
   topic: ${OUTBOX_TOPIC:payment.settled}

@@ -4,10 +4,12 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
 
 import java.io.IOException;
 
@@ -16,10 +18,16 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private static final String LOGIN_PATH = "/api/v1/auth/login";
 
-    private final RateLimitService rateLimitService;
+    private static final String SIGNUP_PATH = "/api/v1/merchants";
 
-    public RateLimitFilter(RateLimitService rateLimitService) {
+    private final RateLimitService rateLimitService;
+    private final boolean trustCloudflareIp;
+    private final UrlPathHelper paths = new UrlPathHelper();
+
+    public RateLimitFilter(RateLimitService rateLimitService,
+                           @Value("${ratelimit.trust-cloudflare-ip:false}") boolean trustCloudflareIp) {
         this.rateLimitService = rateLimitService;
+        this.trustCloudflareIp = trustCloudflareIp;
     }
 
     @Override
@@ -28,21 +36,28 @@ public class RateLimitFilter extends OncePerRequestFilter {
                                     FilterChain filterChain)
             throws ServletException, IOException {
 
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        // The DECODED path, the way Spring MVC sees it. getRequestURI() is the raw text,
+        // so /api/v1/auth/%6Cogin reached the controller without ever being counted.
+        String path = paths.getPathWithinApplication(request);
 
-        if (auth != null) {
-            if (!rateLimitService.isAllowed(auth.getName())) {
-                reject(response);
-                return;
-            }
-        } else if (LOGIN_PATH.equals(request.getRequestURI())) {
-            // The one endpoint that has to be limited WITHOUT a credential, because
-            // the point of attacking it is not having one yet. Counted per client
-            // address so that one attacker cannot lock every merchant out.
-            if (!rateLimitService.isLoginAllowed(clientIp(request))) {
-                reject(response);
-                return;
-            }
+        // The two endpoints that have to be limited WITHOUT a credential, because the
+        // point of attacking them is not having one yet. Counted per client address so
+        // that one attacker cannot lock every merchant out - and checked before the
+        // merchant limit, so attaching any valid API key does not buy extra guesses.
+        if (LOGIN_PATH.equals(path) && !rateLimitService.isLoginAllowed(clientIp(request))) {
+            reject(response);
+            return;
+        }
+        if (SIGNUP_PATH.equals(path) && "POST".equals(request.getMethod())
+                && !rateLimitService.isSignupAllowed(clientIp(request))) {
+            reject(response);
+            return;
+        }
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && !rateLimitService.isAllowed(auth.getName())) {
+            reject(response);
+            return;
         }
 
         filterChain.doFilter(request, response);
@@ -61,10 +76,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
      * The trust boundary is explicit and worth stating: this is only as trustworthy
      * as the proxy in front of it. Exposed without one, the header must be ignored,
      * because anyone could then set it to a fresh value on every request and evade
-     * the limit entirely.
+     * the limit entirely. That is what ratelimit.trust-cloudflare-ip says: on where
+     * Cloudflare really is in front (Render sets it by itself), off everywhere else.
      */
     private String clientIp(HttpServletRequest request) {
-        String cloudflare = request.getHeader("CF-Connecting-IP");
+        String cloudflare = trustCloudflareIp ? request.getHeader("CF-Connecting-IP") : null;
         if (cloudflare != null && !cloudflare.isBlank()) {
             return cloudflare;
         }

@@ -120,6 +120,10 @@ curl -s "https://transakt.onrender.com/api/v1/payments?page=0&size=20" \
 outbox event in the same transaction, a scheduled publisher sends it to Kafka, and a consumer
 POSTs it to your `webhook_url`.
 
+Each POST carries `X-Transakt-Signature: t=<unix seconds>,v1=<hex>`. Check it before trusting the event:
+`HMAC-SHA256(key = sha256hex(your API key), message = t + "." + raw body)`, compared in constant time,
+with `t` no more than five minutes old.
+
 ```bash
 kafka-console-consumer --bootstrap-server localhost:9092 \
   --topic payment.settled --from-beginning --property print.key=true
@@ -265,10 +269,10 @@ Stated rather than discovered:
   query crosses the public internet under TLS — safe, slightly slower, one more provider in the
   failure path. Neon also scales to zero after five minutes idle, so the first query after a
   quiet spell pays a wake-up on top of Render's own cold start.
-- **The login limiter trusts `CF-Connecting-IP`.** Behind Cloudflare that header is overwritten
-  by the proxy and safe to use; exposed without one, anyone could set it per request and evade the
-  limit. It falls back to `getRemoteAddr()`, which behind a proxy is the proxy — so the limit would
-  become global. Verify against the deployed instance before relying on it.
+- **The login and signup limiters believe `CF-Connecting-IP` only when told to.** On Render, where
+  Cloudflare overwrites that header, `RENDER=true` switches it on. Anywhere else it is ignored, because
+  a caller could send a new address with every request. Behind a different proxy, set
+  `TRUST_CLOUDFLARE_IP` deliberately or every visitor shares one counter.
 - **Fixed-window rate limiting allows a boundary burst** — 20 either side of a minute boundary is
   40 in two seconds. Sliding windows via sorted sets fix it at more complexity.
 - **Idempotency keys aren't fingerprinted against the request body.** Reusing a key with a
@@ -280,11 +284,11 @@ Stated rather than discovered:
 - **Only one foreign key constraint exists.** `idempotency_keys.payment_id` references
   `payments(id)`; `merchantId` and `paymentId` elsewhere are scalar columns rather than JPA
   associations, so only the service layer prevents an orphan.
-- **The API key prefix carries ~20 bits of entropy.** Collisions become plausible near a thousand
-  merchants.
+- **The API key prefix carries ~20 bits of entropy.** Signup draws again when a prefix is taken, so a
+  collision no longer refuses a merchant, but a longer prefix is the real answer at scale.
 - **JWTs cannot be revoked before they expire.** The one-hour lifetime is the mitigation.
-- **Dependency CVEs are unaudited.** Spring Boot 3.4.1 pulls transitive versions with known
-  advisories.
+- **Spring Boot 3.x no longer gets free security patches** (3.5 ended on 30 June 2026). Moving to 4.x is
+  the next upgrade. Dependabot opens weekly pull requests for everything else.
 
 ---
 

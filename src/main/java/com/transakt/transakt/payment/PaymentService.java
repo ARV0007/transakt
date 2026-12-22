@@ -1,5 +1,9 @@
 package com.transakt.transakt.payment;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.Map;
+import java.util.LinkedHashMap;
 import com.transakt.transakt.common.IdempotencyKey;
 import com.transakt.transakt.common.IdempotencyKeyRepository;
 import com.transakt.transakt.common.ResourceNotFoundException;
@@ -25,15 +29,18 @@ public class PaymentService {
     private final LedgerEntryRepository ledgerEntryRepository;
     private final IdempotencyKeyRepository idempotencyKeyRepository;
     private final OutboxEventRepository outboxEventRepository;
+    private final ObjectMapper objectMapper;
 
     public PaymentService(PaymentRepository paymentRepository,
                           LedgerEntryRepository ledgerEntryRepository,
                           IdempotencyKeyRepository idempotencyKeyRepository,
-                          OutboxEventRepository outboxEventRepository) {
+                          OutboxEventRepository outboxEventRepository,
+                          ObjectMapper objectMapper) {
         this.paymentRepository = paymentRepository;
         this.ledgerEntryRepository = ledgerEntryRepository;
         this.idempotencyKeyRepository = idempotencyKeyRepository;
         this.outboxEventRepository = outboxEventRepository;
+        this.objectMapper = objectMapper;
     }
 
     @Transactional
@@ -64,8 +71,15 @@ public class PaymentService {
      */
     @Transactional
     public Payment settle(String paymentId, boolean approved) {
-        Payment payment = paymentRepository.findById(paymentId)
+        // Locked, then checked. The request thread and the reconciler can both arrive here
+        // for one payment; the second one waits for the first to commit and then finds it
+        // already settled. Without this, both would write ledger entries and the merchant
+        // would be credited twice.
+        Payment payment = paymentRepository.findByIdForUpdate(paymentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Payment not found: " + paymentId));
+        if (payment.getStatus() != PaymentStatus.PENDING) {
+            return payment;
+        }
 
         payment.setStatus(approved ? PaymentStatus.CAPTURED : PaymentStatus.FAILED);
         Payment settled = paymentRepository.save(payment);
@@ -98,13 +112,29 @@ public class PaymentService {
         // at-least-once, so the merchant may receive this event twice; the id is what
         // lets them tell a duplicate from a second payment. A new id per send would
         // deduplicate nothing and would look like it did.
-        event.setPayload("""
-                {"eventId":"%s","paymentId":"%s","merchantId":"%s","status":"%s","amountPaise":%d,"currency":"%s"}"""
-                .formatted(event.getId(), settled.getId(), settled.getMerchantId(),
-                        settled.getStatus(), settled.getAmountPaise(), settled.getCurrency()));
+        event.setPayload(settledEvent(event.getId(), settled));
 
         outboxEventRepository.save(event);
         return settled;
+    }
+
+    /**
+     * Built by Jackson, never by pasting values into a string: a quote inside a value is
+     * escaped instead of ending the string and starting a field of the caller's choosing.
+     */
+    private String settledEvent(String eventId, Payment settled) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("eventId", eventId);
+        body.put("paymentId", settled.getId());
+        body.put("merchantId", settled.getMerchantId());
+        body.put("status", settled.getStatus().name());
+        body.put("amountPaise", settled.getAmountPaise());
+        body.put("currency", settled.getCurrency());
+        try {
+            return objectMapper.writeValueAsString(body);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Could not write the settlement event", e);
+        }
     }
 
     public Page<Payment> getAllForCaller(String callerMerchantId, boolean isAdmin, Pageable pageable) {

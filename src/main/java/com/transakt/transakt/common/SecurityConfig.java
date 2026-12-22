@@ -7,6 +7,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
@@ -28,7 +29,11 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
+                // Safe to switch off: credentials travel in headers, never in cookies, so there is
+                // nothing for a hostile page to ride on. STATELESS keeps it that way - no
+                // JSESSIONID is ever issued, and anonymous requests cannot fill memory with sessions.
                 .csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 // Uses the CorsConfigurationSource bean (CorsConfig). Spring Security's CORS
                 // filter runs before ours, so a browser's preflight OPTIONS is answered there
                 // and never reaches the API key check or the login rate limiter.
