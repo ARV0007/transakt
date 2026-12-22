@@ -11,6 +11,9 @@ RUN mvn clean package -DskipTests -B
 # ---- Stage 2: run ----
 FROM eclipse-temurin:21-jre
 WORKDIR /app
+# Not root: a hole in the app should not hand over the container as well.
+RUN useradd --system --no-create-home --shell /usr/sbin/nologin transakt
 COPY --from=build /app/target/*.jar app.jar
+USER transakt
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]

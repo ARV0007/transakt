@@ -45,7 +45,7 @@ public class MerchantService {
 
         merchant.setId(UUID.randomUUID().toString());
 
-        String apiKey = "tk_" + UUID.randomUUID().toString().replace("-", "");
+        String apiKey = newApiKey();
         merchant.setApiKey(apiKey);
         merchant.setApiKeyPrefix(ApiKeyHasher.prefixOf(apiKey));
         merchant.setApiKeyHash(ApiKeyHasher.hash(apiKey));
@@ -60,9 +60,25 @@ public class MerchantService {
         // calls merge(), which returns a NEW managed instance carrying only the
         // persistent state. apiKey is @Transient, so it doesn't survive that copy —
         // this is the merchant's only chance to ever see it.
-        Merchant saved = merchantRepository.save(merchant);
+        // Flushed so a duplicate email surfaces here, as a 409, rather than at commit.
+        Merchant saved = merchantRepository.saveAndFlush(merchant);
         saved.setApiKey(apiKey);
         return saved;
+    }
+
+    /**
+     * The lookup prefix is only 8 characters, 5 of them random, so two keys start alike
+     * after roughly a thousand merchants, and the unique index would then refuse a
+     * legitimate signup. Draw again instead.
+     */
+    private String newApiKey() {
+        for (int attempt = 0; attempt < 20; attempt++) {
+            String candidate = "tk_" + UUID.randomUUID().toString().replace("-", "");
+            if (merchantRepository.findByApiKeyPrefix(ApiKeyHasher.prefixOf(candidate)).isEmpty()) {
+                return candidate;
+            }
+        }
+        throw new IllegalStateException("No free API key prefix found");
     }
 
     public Merchant getById(String id) {

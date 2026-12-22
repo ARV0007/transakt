@@ -83,4 +83,14 @@ class WebhookTargetValidatorTest {
         assertThat(permissive.isAllowed("http://127.0.0.1/hook")).isTrue();
         assertThat(permissive.isAllowed("http://169.254.169.254/latest/meta-data/")).isTrue();
     }
+
+    /** Ranges the first version missed: carrier NAT, reserved blocks, and IPv4 hidden inside IPv6. */
+    @Test
+    void refusesReservedAndEmbeddedAddresses() {
+        for (String host : new String[]{"100.64.0.1", "0.1.2.3", "192.0.0.8", "198.18.0.1", "240.0.0.1",
+                "[64:ff9b::7f00:1]", "[2002:7f00:1::]"}) {
+            assertThat(validator.isAllowed("http://" + host + "/hook")).as(host).isFalse();
+        }
+        assertThat(validator.isAllowed("http://93.184.216.34/hook")).isTrue();
+    }
 }

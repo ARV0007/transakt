@@ -128,4 +128,26 @@ class WebhookConsumerTest {
 
         mockServer.verify();
     }
+
+    /** The merchant recomputes this from its own API key, so a forged call is detectable. */
+    @Test
+    void signsTheBodySoTheMerchantCanVerifyIt() throws Exception {
+        Merchant merchant = new Merchant();
+        merchant.setWebhookUrl("https://merchant.example.com/hook");
+        merchant.setApiKeyHash("abc123");
+        when(merchantRepository.findById(anyString())).thenReturn(Optional.of(merchant));
+
+        mockServer.expect(requestTo("https://merchant.example.com/hook"))
+                .andExpect(request -> {
+                    String header = request.getHeaders().getFirst("X-Transakt-Signature");
+                    assertThat(header).matches("t=\\d+,v1=[0-9a-f]{64}");
+                    long t = Long.parseLong(header.substring(2, header.indexOf(',')));
+                    assertThat(header).isEqualTo(
+                            com.transakt.transakt.webhook.WebhookSignature.header(PAYLOAD, "abc123", t));
+                })
+                .andRespond(withSuccess());
+
+        consumer.deliver(PAYLOAD);
+        mockServer.verify();
+    }
 }

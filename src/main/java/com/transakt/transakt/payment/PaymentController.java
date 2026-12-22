@@ -1,5 +1,7 @@
 package com.transakt.transakt.payment;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import com.transakt.transakt.common.IdempotencyService;
 import com.transakt.transakt.ledger.LedgerEntry;
 import jakarta.validation.Valid;
@@ -38,6 +40,10 @@ public class PaymentController {
 
         if (idempotencyKey == null || idempotencyKey.isBlank()) {
             return paymentProcessor.process(buildPayment(request, merchantId), null);
+        }
+
+        if (idempotencyKey.length() > 255) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Idempotency-Key must be at most 255 characters");
         }
 
         Optional<String> existing = idempotencyService.findPaymentId(merchantId, idempotencyKey);

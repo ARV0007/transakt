@@ -107,7 +107,7 @@ fine, and the deployed app connects without trouble.
   `${REDIS_HOST:localhost}`, `${REDIS_PORT:6379}`, `${REDIS_PASSWORD:}`,
   `${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}`,
   `${PORT:8080}` (top level, sibling of `spring:`),
-  `${JWT_SECRET:default}` (32-char minimum for HS256), `jwt.expiration-ms: 3600000`,
+  `${JWT_SECRET:}` (32-char minimum for HS256; blank = a random key per run), `jwt.expiration-ms: 3600000`,
   `ratelimit.requests-per-minute: ${RATE_LIMIT_PER_MINUTE:20}`
   The defaults keep the Mac working; compose and Render supply real values.
 

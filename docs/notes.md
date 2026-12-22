@@ -294,7 +294,7 @@ The field is `final` for a reason beyond style: if the signing key could change 
 ### Why the secret must be at least 32 characters
 HS256 needs a 256-bit key, and 256 ÷ 8 = 32 bytes. jjwt checks this at startup and throws WeakKeyException rather than quietly shipping weak crypto.
 
-The value is read as `${JWT_SECRET:default}` — Spring's syntax for "use the environment variable if it exists, otherwise fall back to this literal." The repository is public, so the committed value is a dev throwaway and says so in its own text; production sets the real secret as an environment variable that never touches Git.
+The value is read as `${JWT_SECRET:}` — the environment variable, or nothing. With nothing, the app makes a random key for that run and logs a warning: safe, but a restart signs everyone out, so production sets a real one. There used to be a default written here. The repository is public, so anybody could have signed tokens with it on a deploy that forgot the variable; the app now refuses to start with that old value.
 
 ### Verification cannot be skipped
 ```java
@@ -1100,7 +1100,7 @@ merchant, per request. At a thousand merchants that's a dead API.
 The fix is to make the key structured, so part of it is safe to store in the clear:
 
 ```
-tk_8e4a5219dc634cceb30fa146289d95ef
+tk_8e4a5...(example)
 └prefix┘└──────── secret ─────────┘
 ```
 

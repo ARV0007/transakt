@@ -19,13 +19,16 @@ public class RateLimitService {
     private final StringRedisTemplate redis;
     private final int maxRequestsPerMinute;
     private final int maxLoginAttemptsPerMinute;
+    private final int maxSignupsPerMinute;
 
     public RateLimitService(StringRedisTemplate redis,
                             @Value("${ratelimit.requests-per-minute:20}") int maxRequestsPerMinute,
-                            @Value("${ratelimit.login-attempts-per-minute:5}") int maxLoginAttemptsPerMinute) {
+                            @Value("${ratelimit.login-attempts-per-minute:5}") int maxLoginAttemptsPerMinute,
+                            @Value("${ratelimit.signups-per-minute:10}") int maxSignupsPerMinute) {
         this.redis = redis;
         this.maxRequestsPerMinute = maxRequestsPerMinute;
         this.maxLoginAttemptsPerMinute = maxLoginAttemptsPerMinute;
+        this.maxSignupsPerMinute = maxSignupsPerMinute;
     }
 
     /**
@@ -58,6 +61,26 @@ public class RateLimitService {
             return count != null && count <= maxLoginAttemptsPerMinute;
         } catch (RedisConnectionFailureException e) {
             log.warn("Login rate limiting unavailable — Redis unreachable. Failing open for {}", clientIp);
+            return true;
+        }
+    }
+
+    /**
+     * Signup is open to everybody and costs one BCrypt hash, so without a ceiling it is
+     * a way to spend this server's CPU and fill its merchants table. Per client address,
+     * and fails open for the same reason as login.
+     */
+    public boolean isSignupAllowed(String clientIp) {
+        long currentMinute = System.currentTimeMillis() / 60000;
+        String key = "rate:signup:" + clientIp + ":" + currentMinute;
+        try {
+            Long count = redis.opsForValue().increment(key);
+            if (count != null && count == 1L) {
+                redis.expire(key, WINDOW);
+            }
+            return count != null && count <= maxSignupsPerMinute;
+        } catch (RedisConnectionFailureException e) {
+            log.warn("Signup rate limiting unavailable — Redis unreachable. Failing open for {}", clientIp);
             return true;
         }
     }

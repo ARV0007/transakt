@@ -44,7 +44,7 @@ The language client and server speak. A request is plain text with four parts:
 ```
 POST /api/v1/payments HTTP/1.1          ← method + path
 Host: transakt.onrender.com             ← headers
-X-API-Key: tk_49c5461634a5477db4d1
+X-API-Key: tk_49c54...(example)
 Content-Type: application/json
 
 {"amountPaise": 50000, "currency": "INR"}   ← body
@@ -2032,7 +2032,7 @@ server:
   port: ${PORT:8080}
 
 jwt:
-  secret: ${JWT_SECRET:transakt-dev-secret-key-change-me-min-32-chars}
+  secret: ${JWT_SECRET:}
   expiration-ms: 3600000
 
 ratelimit:
@@ -2056,7 +2056,7 @@ outbox:
 | `jwt.secret` min 32 chars | HS256 requires a key of at least 256 bits |
 
 > **⚑ "Your JWT secret has a default in a file that's in git. Isn't that a leaked secret?"**
-> The default is a placeholder that literally says `change-me`, and production supplies `JWT_SECRET` from the environment. But the honest answer goes further: a default that *works* is dangerous, because a misconfigured deploy will silently run with it rather than failing. The safer pattern is no default at all — `${JWT_SECRET}` with no fallback — so the application refuses to start without one. That is a real improvement I would make.
+> It had one, and it was a real hole: a default that *works* means a deploy that forgets the variable runs with a key anybody can read on GitHub, and that key signs tokens for any merchant. Now there is no default. With no `JWT_SECRET` the app makes a random key for that run (nobody can know it; the cost is that a restart signs everyone out), and it refuses to start with the old published value.
 
 > **⚑ "Two YAML traps bit this project. What are they?"**
 > **Duplicate keys** — a second `spring:` at the same level silently drops the first. **Misplaced keys** — a correctly spelled key at the wrong nesting depth is silently ignored and defaults apply. On Day 23 a misplaced `bank:` block in the test profile meant bank decisions were random instead of deterministic, and the tests passed anyway, flakily and slowly. **A misspelled key fails loudly; a misplaced one does not.**

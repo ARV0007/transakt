@@ -89,7 +89,35 @@ public class WebhookTargetValidator {
                 || address.isSiteLocalAddress()     // 10/8, 172.16/12, 192.168/16
                 || address.isAnyLocalAddress()      // 0.0.0.0
                 || address.isMulticastAddress()
-                || isUniqueLocalIpv6(address);
+                || isUniqueLocalIpv6(address)
+                || isReservedIpv4(address)
+                || isIpv4InsideIpv6(address);
+    }
+
+    /** Ranges Java has no method for, and which never belong to a public server. */
+    private boolean isReservedIpv4(InetAddress address) {
+        byte[] b = address.getAddress();
+        if (b.length != 4) {
+            return false;
+        }
+        int first = b[0] & 0xFF;
+        int second = b[1] & 0xFF;
+        return first == 0                                          // 0.0.0.0/8 - "this host"
+                || (first == 100 && second >= 64 && second <= 127) // 100.64.0.0/10 - carrier-grade NAT
+                || (first == 192 && second == 0 && b[2] == 0)      // 192.0.0.0/24
+                || (first == 198 && (second == 18 || second == 19))// 198.18.0.0/15 - benchmarking
+                || first >= 240;                                   // reserved and broadcast
+    }
+
+    /** NAT64 (64:ff9b::/96) and 6to4 (2002::/16) addresses carry an IPv4 address inside. */
+    private boolean isIpv4InsideIpv6(InetAddress address) {
+        byte[] b = address.getAddress();
+        if (b.length != 16) {
+            return false;
+        }
+        boolean nat64 = b[0] == 0x00 && b[1] == 0x64 && (b[2] & 0xFF) == 0xFF && (b[3] & 0xFF) == 0x9B;
+        boolean sixToFour = b[0] == 0x20 && b[1] == 0x02;
+        return nat64 || sixToFour;
     }
 
     /**

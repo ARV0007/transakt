@@ -24,7 +24,7 @@ services:
   kafka:
     image: apache/kafka:4.0.0
     ports:
-      - "9092:9092"
+      - "127.0.0.1:9092:9092"      # this Mac only: the broker has no password
     environment:
       # KRaft: no ZooKeeper. This one container is both broker and controller,
       # which is fine for development and never right for production.
@@ -57,14 +57,15 @@ services:
   app:
     build: .
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
       DB_HOST: postgres
       DB_USER: transakt
       DB_PASSWORD: transakt
       REDIS_HOST: redis
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
-      JWT_SECRET: transakt-dev-secret-key-change-me-min-32-chars
+      JWT_SECRET: ${JWT_SECRET:-}          # blank = a random key each start
+      SIGNUP_RATE_LIMIT_PER_MINUTE: ${SIGNUP_RATE_LIMIT_PER_MINUTE:-10}
       # Local only. Lets webhooks reach localhost and container hostnames.
       WEBHOOK_ALLOW_PRIVATE_TARGETS: "true"
       # A broker does exist here, so the consumer should actually run.
